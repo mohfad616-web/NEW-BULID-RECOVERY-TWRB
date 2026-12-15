@@ -181,6 +181,12 @@ jobs:
             rm -rf "${DEV_PATH}/recovery/root/vendor"
           fi
 
+          # تحديث أي إشارة قديمة إلى recovery/root/vendor/system/etc/recovery.fstab داخل ملفات الجهاز
+          if [ -f "${DEV_PATH}/recovery/root/system/etc/recovery.fstab" ]; then
+            find "${DEV_PATH}" -maxdepth 2 -type f \( -name "*.mk" -o -name "*.bp" \) \
+              -exec sed -i 's|recovery/root/vendor/system/etc/recovery.fstab|recovery/root/system/etc/recovery.fstab|g' {} + 2>/dev/null || true
+          fi
+
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch "${{ env.DEVICE_MAKEFILE }}-eng"
