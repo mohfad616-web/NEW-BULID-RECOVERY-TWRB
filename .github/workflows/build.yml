@@ -32,6 +32,7 @@ jobs:
           mkdir -p "$HOME/twrp/device/nubia/P820F05"
           git clone --depth=1 -b main https://github.com/mohfad616-web/NEW-BULID-RECOVERY-TWRB.git "$HOME/twrp/device/nubia/P820F05"
           ls -la "$HOME/twrp/device/nubia/P820F05"
+          ls -lh "$HOME/twrp/device/nubia/P820F05/prebuilt" || true
 
       - name: Build vendor_boot.img
         run: |
@@ -39,7 +40,9 @@ jobs:
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch omni_P820F05-eng
-          mka vendorbootimage
+          mka recoveryimage vendorbootimage || mka vendorbootimage
+          ls -lh out/target/product/P820F05/vendor_boot.img out/target/product/P820F05/recovery.img 2>/dev/null || true
+          ls -la out/target/product/P820F05/vendor_ramdisk 2>/dev/null || true
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
