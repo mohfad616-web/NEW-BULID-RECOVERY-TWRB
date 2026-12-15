@@ -104,7 +104,7 @@ jobs:
 
       - name: Install Git-Repo
         run: |
-          mkdir -p ~/bin
+          mkdir ~/bin
           curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
           chmod a+x ~/bin/repo
           sudo ln -sf ~/bin/repo /usr/bin/repo
@@ -169,8 +169,10 @@ jobs:
           if [ -f "${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.dtb" ]; then
             cp -f "${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.dtb" "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img"
           fi
-          make "${{ github.event.inputs.BUILD_TARGET }}image" -j$(nproc --all)
+          make recoveryimage vendorbootimage -j$(nproc --all) || make "${{ github.event.inputs.BUILD_TARGET }}image" -j$(nproc --all)
           ls -lh "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/" || true
+          ls -la "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery/" || true
+          ls -la "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/vendor_ramdisk/" 2>/dev/null || true
           echo "Done building your ${{ github.event.inputs.BUILD_TARGET }}.img"
 
       - name: Set Build Date
