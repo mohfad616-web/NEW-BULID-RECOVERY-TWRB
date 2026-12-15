@@ -28,6 +28,12 @@ BOARD_FLASH_BLOCK_SIZE := 262144
 
 # A/B
 AB_OTA_UPDATER := true
+AB_OTA_PARTITIONS := \
+    boot \
+    vendor_boot \
+    dtbo \
+    system \
+    vendor
 
 # TWRP Configuration
 TW_THEME := portrait_hdpi
@@ -37,3 +43,10 @@ TW_USE_TOOLBOX := true
 TW_NO_SCREEN_BLANK := true
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 RECOVERY_SDCARD_ON_DATA := true
+
+# Display / Graphics Fix (Unisoc ums9620)
+TW_USE_DRM := true
+TARGET_RECOVERY_FORCE_PIXEL_FORMAT := RGBX_8888
+TW_BRIGHTNESS_PATH := "/sys/class/backlight/sprd_backlight/brightness"
+TW_MAX_BRIGHTNESS := 255
+TW_DEFAULT_BRIGHTNESS := 180
