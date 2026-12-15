@@ -181,7 +181,6 @@ jobs:
             rm -rf "${DEV_PATH}/recovery/root/vendor"
           fi
 
-          # تحديث أي إشارة قديمة إلى recovery/root/vendor/system/etc/recovery.fstab داخل ملفات الجهاز
           if [ -f "${DEV_PATH}/recovery/root/system/etc/recovery.fstab" ]; then
             find "${DEV_PATH}" -maxdepth 2 -type f \( -name "*.mk" -o -name "*.bp" \) \
               -exec sed -i 's|recovery/root/vendor/system/etc/recovery.fstab|recovery/root/system/etc/recovery.fstab|g' {} + 2>/dev/null || true
@@ -190,11 +189,10 @@ jobs:
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch "${{ env.DEVICE_MAKEFILE }}-eng"
-          make clean
 
-          mkdir -p "$REC_ROOT"
-          rm -rf "$REC_ROOT/vendor"
+          rm -rf "out/target/product/${DEV_NAME}/recovery"
           rm -rf "out/target/product/${DEV_NAME}/root/vendor"
+          mkdir -p "$REC_ROOT"
 
           if [ -f "${DEV_PATH}/prebuilt/dtb.dtb" ]; then
             cp -f "${DEV_PATH}/prebuilt/dtb.dtb" "out/target/product/${DEV_NAME}/dtb.img"
