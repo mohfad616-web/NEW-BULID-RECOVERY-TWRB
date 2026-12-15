@@ -1,51 +1,240 @@
-name: Build TWRP for P820F05
+name: TWRP Recovery Builder 2024
 
 on:
   workflow_dispatch:
+    inputs:
+      MANIFEST_BRANCH:
+        description: 'TWRP Minimal-Manifest Branch'
+        required: true
+        default: 'twrp-12.1'
+        type: choice
+        options:
+          - twrp-14.1
+          - twrp-12.1
+          - twrp-11
+          - twrp-9.0
+      DEVICE_TREE:
+        description: 'Custom Recovery Tree'
+        required: true
+        default: 'https://github.com/mohfad616-web/NEW-BULID-RECOVERY-TWRB.git'
+      DEVICE_TREE_BRANCH:
+        description: 'Custom Recovery Tree Branch'
+        required: true
+        default: 'main'
+      DEVICE_PATH:
+        description: 'Specify your Device Path'
+        required: true
+        default: 'device/nubia/P820F05'
+      DEVICE_NAME:
+        description: 'Specify your Device Codename'
+        required: true
+        default: 'P820F05'
+      BUILD_TARGET:
+        description: 'Specify your Build Target'
+        required: true
+        default: 'vendorboot'
+        type: choice
+        options:
+          - boot
+          - recovery
+          - vendorboot
+      LDCHECK:
+        description: 'Path of blobs to check'
+        required: true
+        default: 'system/bin/qseecomd'
+      RECOVERY_TAR:
+        description: 'Release Recovery.tar For Samsung devices'
+        required: false
+        default: false
+        type: boolean
+      RECOVERY_INSTALLER:
+        description: 'Include recovery installer.zip'
+        type: boolean
+        required: true
+        default: false
 
 jobs:
   build:
+    name: Build TWRP by ${{ github.actor }}
     runs-on: ubuntu-22.04
+    if: github.event.repository.owner.id == github.event.sender.id
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      contents: write
     steps:
-      - name: Maximize Build Space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h
+      - name: Check Out
+        uses: actions/checkout@v3
 
-      - name: Install Dependencies
+      - name: Display Inputs
         run: |
-          sudo apt-get update
-          sudo apt-get install -y git repo bc bison build-essential ccache curl flex g++-multilib gcc-multilib gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3
+          echo "::group::User Environment Variables"
+          echo "Displaying variables/inputs."
+          echo "Manifest Branch: ${{ github.event.inputs.MANIFEST_BRANCH }}"
+          echo "Device Tree: ${{ github.event.inputs.DEVICE_TREE }}"
+          echo "Device Branch: ${{ github.event.inputs.DEVICE_TREE_BRANCH }}"
+          echo "Device Path: ${{ github.event.inputs.DEVICE_PATH }}"
+          echo "Device Name: ${{ github.event.inputs.DEVICE_NAME }}"
+          echo "Build Target: ${{ github.event.inputs.BUILD_TARGET }}image"
+          echo "Include Recovery Installer: ${{ github.event.inputs.RECOVERY_INSTALLER }}"
+          echo "Release recovery.tar For Samsung devices: ${{ github.event.inputs.RECOVERY_TAR }}"
+          echo "::endgroup::"
 
-      - name: Initialize TWRP Repo
+      - name: Cleanup
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 24
+
+      - name: Prepare the environment
         run: |
-          mkdir -p "$HOME/twrp"
-          cd "$HOME/twrp"
-          git config --global user.name "GitHub Actions"
-          git config --global user.email "actions@github.com"
-          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-12.1
-          repo sync -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+          sudo apt update
+          sudo apt -y upgrade
+          sudo apt -y install gperf gcc-multilib gcc-10-multilib g++-multilib g++-10-multilib lib32ncurses5-dev x11proto-core-dev lib32z-dev libgl1-mesa-dev libxml2-utils xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libwxgtk3.0-gtk3-dev lzop pngcrush schedtool squashfs-tools imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libtinfo5 libgflags-dev
+          sudo add-apt-repository universe
+          sudo apt -y install libncurses5
+
+      - name: Install OpenJDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 8
+
+      - name: Install Git-Repo
+        run: |
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          sudo ln -sf ~/bin/repo /usr/bin/repo
+
+      - name: Check Manifest Branch
+        uses: haya14busa/action-cond@v1
+        id: manifest
+        with:
+          cond: ${{ github.event.inputs.MANIFEST_BRANCH == 'twrp-11' || github.event.inputs.MANIFEST_BRANCH == 'twrp-12.1' || github.event.inputs.MANIFEST_BRANCH == 'twrp-14.1' }}
+          if_true: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git
+          if_false: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni.git
+
+      - name: Initialize Repo
+        run: |
+          mkdir -p workspace
+          cd workspace
+          git config --global user.name "MustafaDev"
+          git config --global user.email "mustafa@example.com"
+          repo init --depth=1 -u ${{ steps.manifest.outputs.value }} -b ${{ github.event.inputs.MANIFEST_BRANCH }}
+
+      - name: Repo Sync
+        run: |
+          cd workspace
+          repo sync -j$(nproc --all) --force-sync
 
       - name: Clone Device Tree
         run: |
-          rm -rf "$HOME/twrp/device/nubia/P820F05"
-          mkdir -p "$HOME/twrp/device/nubia/P820F05"
-          git clone --depth=1 -b main https://github.com/mohfad616-web/NEW-BULID-RECOVERY-TWRB.git "$HOME/twrp/device/nubia/P820F05"
-          ls -la "$HOME/twrp/device/nubia/P820F05"
-          ls -lh "$HOME/twrp/device/nubia/P820F05/prebuilt" || true
+          cd workspace
+          rm -rf "./${{ github.event.inputs.DEVICE_PATH }}"
+          git clone --depth=1 ${{ github.event.inputs.DEVICE_TREE }} -b ${{ github.event.inputs.DEVICE_TREE_BRANCH }} "./${{ github.event.inputs.DEVICE_PATH }}"
+          cd "./${{ github.event.inputs.DEVICE_PATH }}"
+          echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
+          ls -lh prebuilt || true
 
-      - name: Build vendor_boot.img
+      - name: Check Build Makefile
         run: |
-          cd "$HOME/twrp"
+          cd workspace
+          if [ -f "${{ github.event.inputs.DEVICE_PATH }}/twrp_${{ github.event.inputs.DEVICE_NAME}}.mk" ]; then
+              echo "DEVICE_MAKEFILE=twrp_${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
+          elif [ -f "${{ github.event.inputs.DEVICE_PATH }}/omni_${{ github.event.inputs.DEVICE_NAME}}.mk" ]; then
+              echo "DEVICE_MAKEFILE=omni_${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
+          else
+              echo "No recovery makefile file found!"
+          fi
+        continue-on-error: true
+
+      - name: Install Python 2
+        if: github.event.inputs.MANIFEST_BRANCH != 'twrp-11' && github.event.inputs.MANIFEST_BRANCH != 'twrp-12.1' && github.event.inputs.MANIFEST_BRANCH != 'twrp-14.1'
+        run: |
+          sudo apt -y install python2
+          cd /usr/bin
+          sudo ln -sf python2 python
+
+      - name: Building Image
+        run: |
+          cd workspace
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
-          lunch omni_P820F05-eng
-          mka recoveryimage vendorbootimage || mka vendorbootimage
-          ls -lh out/target/product/P820F05/vendor_boot.img out/target/product/P820F05/recovery.img 2>/dev/null || true
-          ls -la out/target/product/P820F05/vendor_ramdisk 2>/dev/null || true
+          lunch "${{ env.DEVICE_MAKEFILE }}-eng"
+          make clean
+          mkdir -p "out/target/product/${{ github.event.inputs.DEVICE_NAME }}"
+          if [ -f "${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.dtb" ]; then
+            cp -f "${{ github.event.inputs.DEVICE_PATH }}/prebuilt/dtb.dtb" "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/dtb.img"
+          fi
+          make "${{ github.event.inputs.BUILD_TARGET }}image" -j$(nproc --all)
+          ls -lh "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/" || true
+          echo "Done building your ${{ github.event.inputs.BUILD_TARGET }}.img"
+
+      - name: Set Build Date
+        run: |
+          echo "BUILD_DATE=$(date +%Y%m%d)" >> $GITHUB_ENV
+          DEVICE_TREE_URL="${{ github.event.inputs.DEVICE_TREE }}"
+          if [[ "${DEVICE_TREE_URL}" == *.git ]]; then
+            DEVICE_TREE_URL="${DEVICE_TREE_URL%.git}"
+          fi
+          echo "DEVICE_TREE_URL=${DEVICE_TREE_URL}" >> $GITHUB_ENV
+
+      - name: Check if Recovery Exist
+        run: |
+          cd workspace
+          if [ -f "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery.img" ]; then
+              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
+              echo "recovery.img file found!"
+              echo "MD5_IMG=$(md5sum "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery.img" | cut -d ' ' -f 1)" >> $GITHUB_ENV
+          elif [ -f "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/boot.img" ]; then
+              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
+              echo "boot.img file found!"
+              echo "MD5_IMG=$(md5sum "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/boot.img" | cut -d ' ' -f 1)" >> $GITHUB_ENV
+          elif [ -f "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/vendor_boot.img" ]; then
+              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
+              echo "vendor_boot.img file found!"
+              echo "MD5_IMG=$(md5sum "out/target/product/${{ github.event.inputs.DEVICE_NAME }}/vendor_boot.img" | cut -d ' ' -f 1)" >> $GITHUB_ENV
+          else
+              echo "No Recovery file found!"
+              exit 1
+          fi
+
+      - name: Include Recovery Installer
+        run: |
+          if [ "${{ github.event.inputs.RECOVERY_INSTALLER }}" = "true" ]; then
+            cd "workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/"
+            wget -q https://github.com/kinguser981/recovery-installer/releases/download/zip/recovery-installer.zip
+            zip -ur recovery-installer.zip "${{ env.RECOVERY_TYPE }}.img"
+          fi
+        continue-on-error: true
+
+      - name: Recovery to tar for Samsung devices
+        run: |
+          if [ "${{ github.event.inputs.RECOVERY_TAR }}" = "true" ]; then
+            cd "workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/"
+            tar -cvf "${{ env.RECOVERY_TYPE }}.tar" "${{ env.RECOVERY_TYPE }}.img"
+          fi
+        continue-on-error: true
+
+      - name: Upload to Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/${{ env.RECOVERY_TYPE }}.img
+          name: Unofficial TWRP for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
+          tag_name: ${{ github.run_id }}
+          body: |
+            Manifest: ${{ github.event.inputs.MANIFEST_BRANCH }}
+            Target: ${{ github.event.inputs.BUILD_TARGET }}.img
+            Device: ${{ github.event.inputs.DEVICE_NAME }}
+            Commit: ${{ env.COMMIT_ID }}
+            MD5 (img): ${{ env.MD5_IMG }}
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-vendor_boot-P820F05
-          path: ~/twrp/out/target/product/P820F05/vendor_boot.img
+          name: twrp-${{ github.event.inputs.BUILD_TARGET }}-${{ github.event.inputs.DEVICE_NAME }}
+          path: workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/${{ env.RECOVERY_TYPE }}.img
