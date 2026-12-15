@@ -9,6 +9,7 @@ TARGET_CPU_VARIANT := generic
 # Bootloader / Platform
 TARGET_BOOTLOADER_BOARD_NAME := ums9620_2h10
 TARGET_NO_BOOTLOADER := true
+BOARD_KERNEL_IMAGE_NAME := Image
 
 # Boot / Vendor Boot (v4)
 BOARD_BOOT_HEADER_VERSION := 4
