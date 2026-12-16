@@ -49,7 +49,6 @@ on:
         type: boolean
       RECOVERY_INSTALLER:
         description: 'Include recovery installer.zip'
-        type: boolean
         required: true
         default: false
 
@@ -92,7 +91,7 @@ jobs:
         run: |
           sudo apt update
           sudo apt -y upgrade
-          sudo apt -y install gperf gcc-multilib gcc-10-multilib g++-multilib g++-10-multilib lib32ncurses5-dev x11proto-core-dev lib32z-dev libgl1-mesa-dev libxml2-utils xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libwxgtk3.0-gtk3-dev lzop pngcrush schedtool squashfs-tools imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libtinfo5 libgflags-dev
+          sudo apt -y install gperf gcc-multilib gcc-10-multilib g++-multilib g++-10-multilib lib32ncurses5-dev x11proto-core-dev lib32z-dev libgl1-mesa-dev libxml2-utils xsltproc bc ccache lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libwxgtk3.0-gtk3-dev lzop pngcrush schedtool squashfs-tools imagemagick libbz2-dev lzma ncftp qemu-user-static libstdc++-10-dev libtinfo5 libgflags-dev cpio
           sudo add-apt-repository universe
           sudo apt -y install libncurses5
 
@@ -165,6 +164,7 @@ jobs:
           DEV_NAME="${{ github.event.inputs.DEVICE_NAME }}"
           OUT_PROD="out/target/product/${DEV_NAME}"
           REC_ROOT="${OUT_PROD}/recovery/root"
+          V_RAMDISK="${OUT_PROD}/vendor_ramdisk"
 
           mkdir -p "${DEV_PATH}/recovery/root/system/etc"
           mkdir -p "${DEV_PATH}/vendor_backup"
@@ -193,7 +193,9 @@ jobs:
 
           rm -rf "${OUT_PROD}/recovery"
           rm -rf "${OUT_PROD}/root/vendor"
+          rm -rf "${V_RAMDISK}"
           mkdir -p "${REC_ROOT}"
+          mkdir -p "${V_RAMDISK}"
 
           if [ -f "${DEV_PATH}/prebuilt/dtb.dtb" ]; then
             cp -f "${DEV_PATH}/prebuilt/dtb.dtb" "${OUT_PROD}/dtb.img"
@@ -233,16 +235,18 @@ jobs:
               mkdir -p "${REC_ROOT}/lib/modules"
               cp -f "${DEV_PATH}/vendor_backup/lib/modules/"*.ko "${REC_ROOT}/lib/modules/" 2>/dev/null || true
             fi
-
-            make vendorbootimage -j$(nproc --all) || true
           fi
 
-          echo "=== Inspecting recovery/root size and contents ==="
-          du -sh "${REC_ROOT}" 2>/dev/null || true
-          ls -la "${REC_ROOT}" 2>/dev/null | head -n 40 || true
-          ls -lh "${OUT_PROD}/" || true
-          ls -la "${OUT_PROD}/recovery/" || true
-          ls -la "${OUT_PROD}/vendor_ramdisk/" 2>/dev/null || true
+          # مزامنة recovery/root داخل vendor_ramdisk لضمان عدم بقائه فارغاً أو مفقوداً
+          rm -rf "${V_RAMDISK}"
+          mkdir -p "${V_RAMDISK}"
+          cp -a "${REC_ROOT}/." "${V_RAMDISK}/" 2>/dev/null || true
+
+          make vendorbootimage -j$(nproc --all) || true
+
+          echo "=== Inspecting recovery/root and vendor_boot.img size ==="
+          du -sh "${REC_ROOT}" "${V_RAMDISK}" 2>/dev/null || true
+          ls -lh "${OUT_PROD}/vendor_boot.img" "${OUT_PROD}/dtb.img" "${OUT_PROD}/vendor-bootconfig.img" 2>/dev/null || true
           echo "Done building your ${{ github.event.inputs.BUILD_TARGET }}.img"
 
       - name: Set Build Date
