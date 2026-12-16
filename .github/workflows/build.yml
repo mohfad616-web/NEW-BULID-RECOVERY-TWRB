@@ -163,7 +163,8 @@ jobs:
           cd workspace
           DEV_PATH="${{ github.event.inputs.DEVICE_PATH }}"
           DEV_NAME="${{ github.event.inputs.DEVICE_NAME }}"
-          REC_ROOT="out/target/product/${DEV_NAME}/recovery/root"
+          OUT_PROD="out/target/product/${DEV_NAME}"
+          REC_ROOT="${OUT_PROD}/recovery/root"
 
           mkdir -p "${DEV_PATH}/recovery/root/system/etc"
           mkdir -p "${DEV_PATH}/vendor_backup"
@@ -190,47 +191,55 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch "${{ env.DEVICE_MAKEFILE }}-eng"
 
-          rm -rf "out/target/product/${DEV_NAME}/recovery"
-          rm -rf "out/target/product/${DEV_NAME}/root/vendor"
-          mkdir -p "$REC_ROOT"
+          rm -rf "${OUT_PROD}/recovery"
+          rm -rf "${OUT_PROD}/root/vendor"
+          mkdir -p "${REC_ROOT}"
 
           if [ -f "${DEV_PATH}/prebuilt/dtb.dtb" ]; then
-            cp -f "${DEV_PATH}/prebuilt/dtb.dtb" "out/target/product/${DEV_NAME}/dtb.img"
+            cp -f "${DEV_PATH}/prebuilt/dtb.dtb" "${OUT_PROD}/dtb.img"
           fi
 
-          make recoveryimage vendorbootimage -j$(nproc --all) || make "${{ github.event.inputs.BUILD_TARGET }}image" -j$(nproc --all)
+          run_make_targets() {
+            make recoveryimage vendorbootimage -j$(nproc --all) || make "${{ github.event.inputs.BUILD_TARGET }}image" -j$(nproc --all)
+          }
+
+          if ! run_make_targets; then
+            echo "Retrying after clearing root/vendor conflict..."
+            rm -rf "${REC_ROOT}/vendor" "${OUT_PROD}/root/vendor" "${OUT_PROD}/obj/PACKAGING/recovery_intermediates/ramdisk_files-timestamp"
+            run_make_targets
+          fi
 
           if [ -d "${DEV_PATH}/vendor_backup" ]; then
-            mkdir -p "$REC_ROOT"
+            mkdir -p "${REC_ROOT}"
 
             if [ -f "${DEV_PATH}/vendor_backup/system/etc/recovery.fstab" ]; then
-              mkdir -p "$REC_ROOT/system/etc"
-              cp -f "${DEV_PATH}/vendor_backup/system/etc/recovery.fstab" "$REC_ROOT/system/etc/recovery.fstab"
+              mkdir -p "${REC_ROOT}/system/etc"
+              cp -f "${DEV_PATH}/vendor_backup/system/etc/recovery.fstab" "${REC_ROOT}/system/etc/recovery.fstab"
             fi
 
             if [ -f "${DEV_PATH}/vendor_backup/system/etc/recovery.tmpfsdata.fstab" ]; then
-              mkdir -p "$REC_ROOT/system/etc"
-              cp -f "${DEV_PATH}/vendor_backup/system/etc/recovery.tmpfsdata.fstab" "$REC_ROOT/system/etc/recovery.tmpfsdata.fstab"
+              mkdir -p "${REC_ROOT}/system/etc"
+              cp -f "${DEV_PATH}/vendor_backup/system/etc/recovery.tmpfsdata.fstab" "${REC_ROOT}/system/etc/recovery.tmpfsdata.fstab"
             fi
 
             if [ -d "${DEV_PATH}/vendor_backup/first_stage_ramdisk" ]; then
-              mkdir -p "$REC_ROOT/first_stage_ramdisk"
-              cp -rf "${DEV_PATH}/vendor_backup/first_stage_ramdisk/." "$REC_ROOT/first_stage_ramdisk/" 2>/dev/null || true
+              mkdir -p "${REC_ROOT}/first_stage_ramdisk"
+              cp -rf "${DEV_PATH}/vendor_backup/first_stage_ramdisk/." "${REC_ROOT}/first_stage_ramdisk/" 2>/dev/null || true
             fi
 
-            cp -f "${DEV_PATH}/vendor_backup/ueventd"*.rc "$REC_ROOT/" 2>/dev/null || true
+            cp -f "${DEV_PATH}/vendor_backup/ueventd"*.rc "${REC_ROOT}/" 2>/dev/null || true
 
             if [ -d "${DEV_PATH}/vendor_backup/lib/modules" ]; then
-              mkdir -p "$REC_ROOT/lib/modules"
-              cp -f "${DEV_PATH}/vendor_backup/lib/modules/"*.ko "$REC_ROOT/lib/modules/" 2>/dev/null || true
+              mkdir -p "${REC_ROOT}/lib/modules"
+              cp -f "${DEV_PATH}/vendor_backup/lib/modules/"*.ko "${REC_ROOT}/lib/modules/" 2>/dev/null || true
             fi
 
             make vendorbootimage -j$(nproc --all) || true
           fi
 
-          ls -lh "out/target/product/${DEV_NAME}/" || true
-          ls -la "out/target/product/${DEV_NAME}/recovery/" || true
-          ls -la "out/target/product/${DEV_NAME}/vendor_ramdisk/" 2>/dev/null || true
+          ls -lh "${OUT_PROD}/" || true
+          ls -la "${OUT_PROD}/recovery/" || true
+          ls -la "${OUT_PROD}/vendor_ramdisk/" 2>/dev/null || true
           echo "Done building your ${{ github.event.inputs.BUILD_TARGET }}.img"
 
       - name: Set Build Date
