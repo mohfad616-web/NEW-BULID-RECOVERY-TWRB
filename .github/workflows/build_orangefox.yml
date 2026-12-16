@@ -1,0 +1,53 @@
+name: Build OrangeFox Recovery
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Maximize Build Space
+        uses: easimon/maximize-build-space@v10
+        with:
+          root-reserve-mb: 10240
+          swap-size-mb: 4096
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git aria2 ccache automake flex bison lzop gperf build-essential zip curl zlib1g-dev g++-multilib libxml2-utils bzip2 libbz2-dev libbz2-1.0 libghc-bzlib-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng maven libssl-dev pwgen libswitch-perl policycoreutils minicom libxml-sax-base-perl libxml-simple-perl bc libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev xsltproc unzip python3 python-is-python3
+
+      - name: Sync OrangeFox Manifest
+        run: |
+          mkdir -p ~/fox_12.1
+          cd ~/fox_12.1
+          git config --global user.name "Builder"
+          git config --global user.email "builder@example.com"
+          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_12.1
+          repo sync -j$(nproc --all) --no-tags --no-clone-bundle
+
+      - name: Clone Device Tree
+        uses: actions/checkout@v4
+        with:
+          path: ~/fox_12.1/device/zte/ums9620_2h10
+
+      - name: Build OrangeFox
+        run: |
+          cd ~/fox_12.1
+          source build/envsetup.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          lunch twrp_ums9620_2h10-eng
+          mka vendorbootimage -j$(nproc --all)
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-ums9620_2h10
+          path: ~/fox_12.1/out/target/product/ums9620_2h10/*.img
