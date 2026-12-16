@@ -1,5 +1,5 @@
 export FOX_BUILD_DEVICE="ums9620_2h10"
 export TARGET_ARCH="arm64"
-export OF_MAINTAINER="User"
+export OF_MAINTAINER="MustafaDev"
 export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
 export LC_ALL="C"
