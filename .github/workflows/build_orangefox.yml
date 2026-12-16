@@ -6,12 +6,11 @@ on:
       MANIFEST_BRANCH:
         description: 'OrangeFox Branch'
         required: true
-        default: '12.1'
+        default: '14.1'
         type: choice
         options:
           - '14.1'
           - '12.1'
-          - '11.0'
       DEVICE_TREE:
         description: 'Custom Recovery Tree'
         required: true
@@ -37,20 +36,6 @@ on:
           - 'boot'
           - 'recovery'
           - 'vendorboot'
-      LDCHECK:
-        description: 'Path of blobs to check'
-        required: true
-        default: 'system/bin/qseecomd'
-      RECOVERY_TAR:
-        description: 'Release recovery.tar For Samsung devices'
-        required: false
-        default: false
-        type: boolean
-      RECOVERY_INSTALLER:
-        description: 'Include recovery installer zip'
-        type: boolean
-        required: true
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -67,17 +52,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
-
-      - name: Display Inputs
-        run: |
-          echo "::group::User Environment Variables"
-          echo "Displaying variables/inputs."
-          echo "Branch: ${{ github.event.inputs.MANIFEST_BRANCH }}"
-          echo "Target: ${{ github.event.inputs.BUILD_TARGET }}"
-          echo "Include Recovery Installer: ${{ github.event.inputs.RECOVERY_INSTALLER }}"
-          echo "Release recovery.tar For Samsung devices: ${{ github.event.inputs.RECOVERY_TAR }}"
-          echo "::endgroup::"
+        uses: actions/checkout@v4
 
       - name: Clean-up
         uses: rokibhasansagar/slimhub_actions@main
@@ -96,9 +71,9 @@ jobs:
           git clone https://gitlab.com/OrangeFox/misc/scripts
           cd scripts
           sudo bash setup/android_build_env.sh
+          df -h
 
       - name: Set-up Manifest
-        if: github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' || github.event.inputs.MANIFEST_BRANCH == '14.1'
         run: |
           mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
           cd ${GITHUB_WORKSPACE}/OrangeFox
@@ -107,6 +82,7 @@ jobs:
           git clone https://gitlab.com/OrangeFox/sync.git
           cd sync
           ./orangefox_sync.sh --branch ${{ github.event.inputs.MANIFEST_BRANCH }} --path ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          df -h
 
       - name: Clone Device Tree
         run: |
@@ -116,14 +92,6 @@ jobs:
           cd ${{ github.event.inputs.DEVICE_PATH }}
           echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
-      - name: Check Manifest Branch
-        uses: haya14busa/action-cond@v1
-        id: fox_branch
-        with:
-          cond: ${{ github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' }}
-          if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image -j$(nproc --all)
-          if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && mka ${{ github.event.inputs.BUILD_TARGET }}image -j$(nproc --all)
-
       - name: Building OrangeFox
         run: |
           cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
@@ -131,125 +99,32 @@ jobs:
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           set -e
-          ${{ steps.fox_branch.outputs.value }}
+          lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng
+          mka adbd ${{ github.event.inputs.BUILD_TARGET }}image -j3
 
-      - name: Set Build Date # Output will be use in Release
+      - name: Check Output
         run: |
-          echo "BUILD_DATE=$(date +%Y%m%d)" >> $GITHUB_ENV
-          DEVICE_TREE_URL="${{ github.event.inputs.DEVICE_TREE }}"
-          if [[ "${DEVICE_TREE_URL}" == *.git ]]; then
-            DEVICE_TREE_URL="${DEVICE_TREE_URL%.git}"
-          fi
-          echo "DEVICE_TREE_URL=${DEVICE_TREE_URL}" >> $GITHUB_ENV
-
-      - name: Check if Recovery Exist
-        run: |
-          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-          if ls out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img 1> /dev/null 2>&1; then
+          OUT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}"
+          ls -lh "$OUT"
+          if ls "$OUT"/OrangeFox*.img 1> /dev/null 2>&1; then
             echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
-            echo "FILE_PATH=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
-            echo "MD5_IMG=$(md5sum out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img | head -n 1 | cut -d ' ' -f 1)" >> $GITHUB_ENV
-          elif [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/vendor_boot.img ] || [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/recovery.img ] || [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/boot.img ]; then
+            echo "FILE_PATH=$OUT" >> $GITHUB_ENV
+          elif [ -f "$OUT/vendor_boot.img" ] || [ -f "$OUT/recovery.img" ] || [ -f "$OUT/boot.img" ]; then
             echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
-            echo "FILE_PATH=${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}" >> $GITHUB_ENV
-            echo "MD5_IMG=N/A" >> $GITHUB_ENV
+            echo "FILE_PATH=$OUT" >> $GITHUB_ENV
           else
-            echo "Recovery out directory is empty or target image was not produced."
+            echo "Target image not found!"
             exit 1
           fi
 
-      - name: Rename the Recovery
-        run: |
-          cd ${{ env.FILE_PATH }}/
-          if ls OrangeFox*.img 1> /dev/null 2>&1; then
-            if [ "${{ github.event.inputs.BUILD_TARGET }}" = "boot" ]; then
-              mv -f OrangeFox*.img boot.img
-              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
-              echo "boot.img file found!"
-            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "recovery" ]; then
-              mv -f OrangeFox*.img recovery.img
-              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
-              echo "recovery.img file found!"
-            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "vendorboot" ]; then
-              mv -f OrangeFox*.img vendor_boot.img
-              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
-              echo "vendor_boot.img file found!"
-            fi
-          else
-            if [ "${{ github.event.inputs.BUILD_TARGET }}" = "vendorboot" ] && [ -f vendor_boot.img ]; then
-              echo "RECOVERY_TYPE=vendor_boot" >> $GITHUB_ENV
-            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "recovery" ] && [ -f recovery.img ]; then
-              echo "RECOVERY_TYPE=recovery" >> $GITHUB_ENV
-            elif [ "${{ github.event.inputs.BUILD_TARGET }}" = "boot" ] && [ -f boot.img ]; then
-              echo "RECOVERY_TYPE=boot" >> $GITHUB_ENV
-            else
-              echo "No Recovery file found!"
-            fi
-          fi
-        continue-on-error: true
-
-      - name: Include Recovery Installer
-        run: |
-          if [ "${{ github.event.inputs.RECOVERY_INSTALLER }}" = "true" ] && [ -n "${{ env.RECOVERY_TYPE }}" ]; then
-            cd ${{ env.FILE_PATH }}/
-            wget -q https://github.com/kinguser981/recovery-installer/releases/download/11256427880/recovery-installer.zip || true
-            if [ -f recovery-installer.zip ] && [ -f "${{ env.RECOVERY_TYPE }}.img" ]; then
-              zip -ur recovery-installer.zip ${{ env.RECOVERY_TYPE }}.img || true
-            fi
-          fi
-        continue-on-error: true
-
-      - name: Recovery to tar for Samsung devices
-        run: |
-          if [ "${{ github.event.inputs.RECOVERY_TAR }}" = "true" ] && [ -n "${{ env.RECOVERY_TYPE }}" ] && [ -f "${{ env.RECOVERY_TYPE }}.img" ]; then
-            cd ${{ env.FILE_PATH }}/
-            tar -cvf ${{ env.RECOVERY_TYPE }}.tar ${{ env.RECOVERY_TYPE }}.img
-          fi
-        continue-on-error: true
-
-      - name: Upload to Release
+      - name: Upload Artifact
         if: env.CHECK_IMG_IS_OK == 'true'
-        uses: softprops/action-gh-release@v1
+        uses: actions/upload-artifact@v4
         with:
-          files: |
-            ${{ env.FILE_PATH }}/${{ env.RECOVERY_TYPE }}.img
-            ${{ env.FILE_PATH }}/${{ env.RECOVERY_TYPE }}.tar
-            ${{ env.FILE_PATH }}/recovery-installer.zip
+          name: OrangeFox-${{ github.event.inputs.DEVICE_NAME }}-${{ github.event.inputs.MANIFEST_BRANCH }}
+          path: |
+            ${{ env.FILE_PATH }}/OrangeFox*.img
             ${{ env.FILE_PATH }}/OrangeFox*.zip
-          name: Unofficial OrangeFox for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
-          tag_name: ${{ github.run_id }}
-          body: |
-            Build: ${{ github.event.inputs.MANIFEST_BRANCH }}
-            Device: [Device Tree/Branch](${{ github.event.inputs.DEVICE_TREE }}/tree/${{ github.event.inputs.DEVICE_TREE_BRANCH }})
-            Commit: Most recent [commit](${{ github.event.inputs.DEVICE_TREE }}/commit/${{ env.COMMIT_ID }}) during building.
-        continue-on-error: true
-
-      - name: Release ramdisk-recovery
-        if: env.CHECK_IMG_IS_OK == 'true'
-        uses: softprops/action-gh-release@4634c16e79c963813287e889244c50009e7f0981
-        with:
-          files: |
-            ${{ env.FILE_PATH }}/obj/PACKAGING/vendor_ramdisk_fragments_intermediates/recovery.*
-            ${{ env.FILE_PATH }}/ramdisk-recovery.*
-          name: Unofficial OrangeFox for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
-          tag_name: ${{ github.run_id }}
-          body: |
-            Target: ${{ env.RECOVERY_TYPE }}.img
-            Build: ${{ github.event.inputs.MANIFEST_BRANCH }}
-            Device: [Device Tree/Branch](${{ env.DEVICE_TREE_URL }}/tree/${{ github.event.inputs.DEVICE_TREE_BRANCH }})
-            Commit: Most recent [commit](${{ github.event.inputs.DEVICE_TREE_URL }}/commit/${{ env.COMMIT_ID }}) during building.
-            MD5 (img): ${{ env.MD5_IMG }}
-        continue-on-error: true
-
-      - name: Run LDCheck
-        run: |
-          if [ -d "${{ github.workspace }}/tools" ] && [ -n "${{ env.FILE_PATH }}" ]; then
-            cd ${{ github.workspace }}/tools
-            mv -n libneeds ${{ env.FILE_PATH }}/recovery/root/ 2>/dev/null || true
-            mv -n ldcheck ${{ env.FILE_PATH }}/recovery/root/ 2>/dev/null || true
-            if [ -f "${{ env.FILE_PATH }}/recovery/root/ldcheck" ]; then
-              cd ${{ env.FILE_PATH }}/recovery/root/
-              python3 ldcheck -p system/lib64:vendor/lib64:system/lib:vendor/lib -d ${{ github.event.inputs.LDCHECK }} || true
-            fi
-          fi
-        continue-on-error: true
+            ${{ env.FILE_PATH }}/vendor_boot.img
+            ${{ env.FILE_PATH }}/recovery.img
+            ${{ env.FILE_PATH }}/boot.img
