@@ -21,26 +21,33 @@ jobs:
 
       - name: Install Dependencies
         run: |
+          sudo rm -rf /var/lib/apt/lists/*
+          sudo apt-get clean
           sudo apt-get update
           sudo apt-get install -y git aria2 ccache automake flex bison lzop gperf build-essential zip curl zlib1g-dev g++-multilib libxml2-utils bzip2 libbz2-dev libbz2-1.0 libghc-bzlib-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng maven libssl-dev pwgen libswitch-perl policycoreutils minicom libxml-sax-base-perl libxml-simple-perl bc libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev xsltproc unzip python3 python-is-python3
 
       - name: Sync OrangeFox Manifest
         run: |
-          mkdir -p ~/fox_12.1
-          cd ~/fox_12.1
-          git config --global user.name "Builder"
-          git config --global user.email "builder@example.com"
+          mkdir -p "$HOME/fox_12.1"
+          cd "$HOME/fox_12.1"
+          git config --global user.name "MustafaDev"
+          git config --global user.email "mustafa@example.com"
           repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_12.1
           repo sync -j$(nproc --all) --no-tags --no-clone-bundle
 
-      - name: Clone Device Tree
+      - name: Checkout Device Tree
         uses: actions/checkout@v4
         with:
-          path: ~/fox_12.1/device/zte/ums9620_2h10
+          path: device_tree_src
+
+      - name: Place Device Tree in Manifest
+        run: |
+          mkdir -p "$HOME/fox_12.1/device/zte/ums9620_2h10"
+          cp -r "${{ github.workspace }}/device_tree_src/." "$HOME/fox_12.1/device/zte/ums9620_2h10/"
 
       - name: Build OrangeFox
         run: |
-          cd ~/fox_12.1
+          cd "$HOME/fox_12.1"
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch twrp_ums9620_2h10-eng
@@ -50,4 +57,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: OrangeFox-ums9620_2h10
-          path: ~/fox_12.1/out/target/product/ums9620_2h10/*.img
+          path: /home/runner/fox_12.1/out/target/product/ums9620_2h10/*.img
