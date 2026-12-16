@@ -237,6 +237,9 @@ jobs:
             make vendorbootimage -j$(nproc --all) || true
           fi
 
+          echo "=== Inspecting recovery/root size and contents ==="
+          du -sh "${REC_ROOT}" 2>/dev/null || true
+          ls -la "${REC_ROOT}" 2>/dev/null | head -n 40 || true
           ls -lh "${OUT_PROD}/" || true
           ls -la "${OUT_PROD}/recovery/" || true
           ls -la "${OUT_PROD}/vendor_ramdisk/" 2>/dev/null || true
