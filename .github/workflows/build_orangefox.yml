@@ -99,7 +99,27 @@ jobs:
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           set -e
-          lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng
+
+          REL=""
+          if [ -d "build/release/flag_values" ]; then
+            for candidate in trunk_staging ap3a ap2a ap1a bp1a; do
+              if [ -d "build/release/flag_values/${candidate}" ]; then
+                REL="$candidate"
+                break
+              fi
+            done
+            if [ -z "$REL" ]; then
+              REL=$(ls -1 build/release/flag_values 2>/dev/null | head -n 1)
+            fi
+          fi
+
+          if [ -n "$REL" ]; then
+            echo "Using TARGET_RELEASE=$REL"
+            lunch "twrp_${{ github.event.inputs.DEVICE_NAME }}-${REL}-eng"
+          else
+            lunch "twrp_${{ github.event.inputs.DEVICE_NAME }}-eng"
+          fi
+
           mka adbd ${{ github.event.inputs.BUILD_TARGET }}image -j3
 
       - name: Check Output
