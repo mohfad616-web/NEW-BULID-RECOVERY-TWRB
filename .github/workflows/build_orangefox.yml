@@ -87,7 +87,9 @@ jobs:
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           source build/envsetup.sh
           lunch "twrp_ums9620_2h10-ap2a-eng" || lunch "twrp_ums9620_2h10-ap2a-userdebug"
-          rm -rf out/target/product/ums9620_2h10/root out/target/product/ums9620_2h10/recovery/root
+          rm -rf out/target/product/ums9620_2h10/root \
+                 out/target/product/ums9620_2h10/recovery/root \
+                 out/target/product/ums9620_2h10/obj/PACKAGING/recovery_intermediates/ramdisk_files-timestamp
           mka adbd vendorbootimage -j"$(nproc --all)"
 
       - name: Check Output
