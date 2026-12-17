@@ -7,144 +7,88 @@ on:
         description: 'OrangeFox Branch'
         required: true
         default: '14.1'
-        type: choice
-        options:
-          - '14.1'
-          - '12.1'
-      DEVICE_TREE:
-        description: 'Custom Recovery Tree'
-        required: true
-        default: 'https://github.com/mohfad616-web/NEW-BULID-RECOVERY-TWRB.git'
-      DEVICE_TREE_BRANCH:
-        description: 'Custom Recovery Tree Branch'
-        required: true
-        default: 'main'
-      DEVICE_PATH:
-        description: 'Specify your device path.'
-        required: true
-        default: 'device/zte/ums9620_2h10'
-      DEVICE_NAME:
-        description: 'Specify your Device Codename.'
-        required: true
-        default: 'ums9620_2h10'
-      BUILD_TARGET:
-        description: 'Specify your Build Target'
+      TARGET_IMAGE:
+        description: 'Build Target'
         required: true
         default: 'vendorboot'
-        type: choice
-        options:
-          - 'boot'
-          - 'recovery'
-          - 'vendorboot'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build OFRP by ${{ github.actor }}
     runs-on: ubuntu-22.04
-    if: github.event.repository.owner.id == github.event.sender.id
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    permissions:
-      contents: write
+
     steps:
-      - name: Checkout
+      - name: Maximize Build Space
+        uses: rokibhasansohag/slimhub_actions@main
+
+      - name: Configure Swap (24GB)
+        run: |
+          sudo fallocate -l 24G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
+      - name: Checkout Device Tree
         uses: actions/checkout@v4
 
-      - name: Clean-up
-        uses: rokibhasansagar/slimhub_actions@main
-
-      - name: Swap Space
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 24
-
-      - name: Build Environment
+      - name: Install Dependencies
         run: |
-          sudo rm -rf /var/lib/apt/lists/*
-          sudo apt-get clean
           sudo apt-get update
-          sudo apt-get install -y git aria2 ccache automake flex bison lzop gperf build-essential zip curl zlib1g-dev g++-multilib libxml2-utils bzip2 libbz2-dev libbz2-1.0 libghc-bzlib-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng maven libssl-dev pwgen libswitch-perl policycoreutils minicom libxml-sax-base-perl libxml-simple-perl bc libc6-dev-i386 lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev xsltproc unzip python3 python-is-python3
-          git clone https://gitlab.com/OrangeFox/misc/scripts
-          cd scripts
-          sudo bash setup/android_build_env.sh
-          df -h
+          sudo apt-get install -y git curl python3 cpio lz4 zip unzip bc bison build-essential \
+            ccache flex g++-multilib gcc-multilib gnupg gperf imagemagick lib32ncurses5-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zlib1g-dev
 
-      - name: Set-up Manifest
+      - name: Sync OrangeFox Source
         run: |
-          mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
-          cd ${GITHUB_WORKSPACE}/OrangeFox
-          git config --global user.name "MustafaDev"
-          git config --global user.email "mustafa@example.com"
+          mkdir -p "${GITHUB_WORKSPACE}/OrangeFox"
+          cd "${GITHUB_WORKSPACE}/OrangeFox"
           git clone https://gitlab.com/OrangeFox/sync.git
           cd sync
-          ./orangefox_sync.sh --branch ${{ github.event.inputs.MANIFEST_BRANCH }} --path ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-          df -h
+          ./orangefox_sync.sh --branch "${{ github.event.inputs.MANIFEST_BRANCH }}" --path "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
 
-      - name: Clone Device Tree
+      - name: Copy Device Tree & Prepare Prebuilts
         run: |
-          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-          rm -rf ./${{ github.event.inputs.DEVICE_PATH }}
-          git clone ${{ github.event.inputs.DEVICE_TREE }} -b ${{ github.event.inputs.DEVICE_TREE_BRANCH }} ./${{ github.event.inputs.DEVICE_PATH }}
-          cd ${{ github.event.inputs.DEVICE_PATH }}
-          echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
+          BUILD_ROOT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
+          DEVICE_DIR="${BUILD_ROOT}/device/zte/ums9620_2h10"
+          OUT_DIR="${BUILD_ROOT}/out/target/product/ums9620_2h10"
 
-      - name: Building OrangeFox
+          mkdir -p "${DEVICE_DIR}"
+          cp -r "${GITHUB_WORKSPACE}/." "${DEVICE_DIR}/"
+          rm -rf "${DEVICE_DIR}/OrangeFox" "${DEVICE_DIR}/.git" "${DEVICE_DIR}/.github"
+
+          # التحقق من dtb.img
+          ls -lh "${DEVICE_DIR}/prebuilt/dtb.img"
+          test -s "${DEVICE_DIR}/prebuilt/dtb.img" || { echo "prebuilt/dtb.img is missing or empty!"; exit 1; }
+
+          # تجهيز vendor_ramdisk من recovery/root
+          mkdir -p "${OUT_DIR}/vendor_ramdisk"
+          cp -a "${DEVICE_DIR}/recovery/root/." "${OUT_DIR}/vendor_ramdisk/"
+
+          # نسخ dtb.img مسبقاً لمجلد الإخراج لضمان عدم خروجه 0 بايت
+          cp -f "${DEVICE_DIR}/prebuilt/dtb.img" "${OUT_DIR}/dtb.img"
+
+      - name: Build OrangeFox
         run: |
-          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-          set +e
+          cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
           source build/envsetup.sh
-          export ALLOW_MISSING_DEPENDENCIES=true
-          set -e
-
-          REL=""
-          if [ -d "build/release/flag_values" ]; then
-            for candidate in trunk_staging ap3a ap2a ap1a bp1a; do
-              if [ -d "build/release/flag_values/${candidate}" ]; then
-                REL="$candidate"
-                break
-              fi
-            done
-            if [ -z "$REL" ]; then
-              REL=$(ls -1 build/release/flag_values 2>/dev/null | head -n 1)
-            fi
-          fi
-
-          if [ -n "$REL" ]; then
-            echo "Using TARGET_RELEASE=$REL"
-            lunch "twrp_${{ github.event.inputs.DEVICE_NAME }}-${REL}-eng"
-          else
-            lunch "twrp_${{ github.event.inputs.DEVICE_NAME }}-eng"
-          fi
-
-          mka adbd ${{ github.event.inputs.BUILD_TARGET }}image -j3
+          lunch "twrp_ums9620_2h10-ap3a-eng" || lunch "twrp_ums9620_2h10-eng"
+          mka adbd vendorbootimage -j"$(nproc --all)"
 
       - name: Check Output
+        id: check
         run: |
-          OUT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}"
+          OUT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/ums9620_2h10"
           ls -lh "$OUT"
-          if ls "$OUT"/OrangeFox*.img 1> /dev/null 2>&1; then
-            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
-            echo "FILE_PATH=$OUT" >> $GITHUB_ENV
-          elif [ -f "$OUT/vendor_boot.img" ] || [ -f "$OUT/recovery.img" ] || [ -f "$OUT/boot.img" ]; then
-            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
-            echo "FILE_PATH=$OUT" >> $GITHUB_ENV
-          else
-            echo "Target image not found!"
-            exit 1
-          fi
+          test -s "$OUT/dtb.img" || { echo "dtb.img is 0 bytes!"; exit 1; }
+          VENDOR_SIZE=$(stat -c%s "$OUT/vendor_boot.img")
+          echo "vendor_boot.img size: ${VENDOR_SIZE} bytes"
+          test "$VENDOR_SIZE" -gt 1048576 || { echo "vendor_boot.img is too small (incomplete)!"; exit 1; }
+          echo "FILE_PATH=$OUT/vendor_boot.img" >> "$GITHUB_ENV"
 
       - name: Upload Artifact
-        if: env.CHECK_IMG_IS_OK == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: OrangeFox-${{ github.event.inputs.DEVICE_NAME }}-${{ github.event.inputs.MANIFEST_BRANCH }}
-          path: |
-            ${{ env.FILE_PATH }}/OrangeFox*.img
-            ${{ env.FILE_PATH }}/OrangeFox*.zip
-            ${{ env.FILE_PATH }}/vendor_boot.img
-            ${{ env.FILE_PATH }}/recovery.img
-            ${{ env.FILE_PATH }}/boot.img
+          name: OrangeFox-ums9620_2h10-vendor_boot
+          path: ${{ env.FILE_PATH }}
