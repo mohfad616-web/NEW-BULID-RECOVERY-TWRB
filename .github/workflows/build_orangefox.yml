@@ -86,11 +86,23 @@ jobs:
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           source build/envsetup.sh
           lunch "twrp_ums9620_2h10-ap2a-eng" || lunch "twrp_ums9620_2h10-ap2a-userdebug"
-          find bootable/recovery vendor/recovery build/make -type f \( -name "*.mk" -o -name "*.sh" \) \
+
+          grep -rn "ramdisk_files-timestamp" build/make bootable/recovery vendor/recovery || true
+          find build/make bootable/recovery vendor/recovery -type f \( -name "*.mk" -o -name "*.sh" \) \
             -exec sed -i 's/rsync -a /rsync -a --force /g' {} + 2>/dev/null || true
-          rm -rf out/target/product/ums9620_2h10/recovery \
-                 out/target/product/ums9620_2h10/obj/PACKAGING/recovery_intermediates/ramdisk_files-timestamp
-          mka adbd vendorbootimage -j"$(nproc --all)"
+
+          OUT_PROD="out/target/product/ums9620_2h10"
+          TS_FILE="$OUT_PROD/obj/PACKAGING/recovery_intermediates/ramdisk_files-timestamp"
+
+          for attempt in 1 2 3; do
+            rm -rf "$OUT_PROD/root/vendor" "$OUT_PROD/recovery/root/vendor" "$TS_FILE"
+            if mka adbd vendorbootimage -j"$(nproc --all)"; then
+              exit 0
+            fi
+            echo "Build attempt $attempt hit an issue; cleaning root/vendor & timestamp and retrying..."
+            rm -rf "$OUT_PROD/root/vendor" "$OUT_PROD/recovery/root/vendor" "$TS_FILE"
+          done
+          exit 1
 
       - name: Check Output
         id: check
