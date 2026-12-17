@@ -84,6 +84,7 @@ jobs:
           cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
           find device/zte/ums9620_2h10 -type f \( -name "*.mk" -o -name "*.sh" \) -exec sed -i '/OF_AB_DEVICE/d' {} +
           export FOX_AB_DEVICE=1
+          export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           source build/envsetup.sh
           lunch "twrp_ums9620_2h10-ap2a-eng" || lunch "twrp_ums9620_2h10-ap2a-userdebug"
           mka adbd vendorbootimage -j"$(nproc --all)"
