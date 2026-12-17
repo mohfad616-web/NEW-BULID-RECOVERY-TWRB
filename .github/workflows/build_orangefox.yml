@@ -19,10 +19,13 @@ jobs:
     steps:
       - name: Configure Swap (24GB)
         run: |
-          sudo fallocate -l 24G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          SWAP_FILE="/swapfile_orangefox"
+          sudo swapoff "$SWAP_FILE" 2>/dev/null || true
+          sudo rm -f "$SWAP_FILE"
+          sudo fallocate -l 24G "$SWAP_FILE" || sudo dd if=/dev/zero of="$SWAP_FILE" bs=1M count=24576 status=progress
+          sudo chmod 600 "$SWAP_FILE"
+          sudo mkswap "$SWAP_FILE"
+          sudo swapon "$SWAP_FILE"
           free -h
 
       - name: Checkout Device Tree
