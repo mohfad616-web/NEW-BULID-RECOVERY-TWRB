@@ -17,9 +17,6 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - name: Maximize Build Space
-        uses: rokibhasansohag/slimhub_actions@main
-
       - name: Configure Swap (24GB)
         run: |
           sudo fallocate -l 24G /swapfile
@@ -58,15 +55,11 @@ jobs:
           cp -r "${GITHUB_WORKSPACE}/." "${DEVICE_DIR}/"
           rm -rf "${DEVICE_DIR}/OrangeFox" "${DEVICE_DIR}/.git" "${DEVICE_DIR}/.github"
 
-          # التحقق من dtb.img
           ls -lh "${DEVICE_DIR}/prebuilt/dtb.img"
           test -s "${DEVICE_DIR}/prebuilt/dtb.img" || { echo "prebuilt/dtb.img is missing or empty!"; exit 1; }
 
-          # تجهيز vendor_ramdisk من recovery/root
           mkdir -p "${OUT_DIR}/vendor_ramdisk"
           cp -a "${DEVICE_DIR}/recovery/root/." "${OUT_DIR}/vendor_ramdisk/"
-
-          # نسخ dtb.img مسبقاً لمجلد الإخراج لضمان عدم خروجه 0 بايت
           cp -f "${DEVICE_DIR}/prebuilt/dtb.img" "${OUT_DIR}/dtb.img"
 
       - name: Build OrangeFox
