@@ -82,20 +82,15 @@ jobs:
         run: |
           cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
           find device/zte/ums9620_2h10 -type f \( -name "*.mk" -o -name "*.sh" \) -exec sed -i '/OF_AB_DEVICE/d' {} +
-          find bootable/recovery vendor/recovery -type f \( -name "*.mk" -o -name "*.sh" \) \
-            -exec sed -i 's/rsync -a /rsync -a --force /g' {} +
           export FOX_AB_DEVICE=1
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           source build/envsetup.sh
           lunch "twrp_ums9620_2h10-ap2a-eng" || lunch "twrp_ums9620_2h10-ap2a-userdebug"
-          rm -rf out/target/product/ums9620_2h10/root/vendor \
-                 out/target/product/ums9620_2h10/recovery/root/vendor \
+          find bootable/recovery vendor/recovery build/make -type f \( -name "*.mk" -o -name "*.sh" \) \
+            -exec sed -i 's/rsync -a /rsync -a --force /g' {} + 2>/dev/null || true
+          rm -rf out/target/product/ums9620_2h10/recovery \
                  out/target/product/ums9620_2h10/obj/PACKAGING/recovery_intermediates/ramdisk_files-timestamp
-          if ! mka adbd vendorbootimage -j"$(nproc --all)"; then
-            rm -rf out/target/product/ums9620_2h10/recovery/root/vendor \
-                   out/target/product/ums9620_2h10/obj/PACKAGING/recovery_intermediates/ramdisk_files-timestamp
-            mka adbd vendorbootimage -j"$(nproc --all)"
-          fi
+          mka adbd vendorbootimage -j"$(nproc --all)"
 
       - name: Check Output
         id: check
