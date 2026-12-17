@@ -60,13 +60,17 @@ jobs:
 
       - name: Copy Device Tree & Prepare Prebuilts
         run: |
+          df -h /
+          free -m
+
           BUILD_ROOT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
           DEVICE_DIR="${BUILD_ROOT}/device/zte/ums9620_2h10"
           OUT_DIR="${BUILD_ROOT}/out/target/product/ums9620_2h10"
 
           mkdir -p "${DEVICE_DIR}"
-          cp -r "${GITHUB_WORKSPACE}/." "${DEVICE_DIR}/"
-          rm -rf "${DEVICE_DIR}/OrangeFox" "${DEVICE_DIR}/.git" "${DEVICE_DIR}/.github"
+          find "${GITHUB_WORKSPACE}" -maxdepth 1 -mindepth 1 \
+            ! -name "OrangeFox" ! -name ".git" ! -name ".github" \
+            -exec cp -a {} "${DEVICE_DIR}/" \;
 
           ls -lh "${DEVICE_DIR}/prebuilt/dtb.img"
           test -s "${DEVICE_DIR}/prebuilt/dtb.img" || { echo "prebuilt/dtb.img is missing or empty!"; exit 1; }
