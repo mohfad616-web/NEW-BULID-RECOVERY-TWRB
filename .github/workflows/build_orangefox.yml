@@ -75,14 +75,15 @@ jobs:
           ls -lh "${DEVICE_DIR}/prebuilt/dtb.img"
           test -s "${DEVICE_DIR}/prebuilt/dtb.img" || { echo "prebuilt/dtb.img is missing or empty!"; exit 1; }
 
-          mkdir -p "${OUT_DIR}/vendor_ramdisk"
-          cp -a "${DEVICE_DIR}/recovery/root/." "${OUT_DIR}/vendor_ramdisk/"
+          mkdir -p "${OUT_DIR}"
           cp -f "${DEVICE_DIR}/prebuilt/dtb.img" "${OUT_DIR}/dtb.img"
 
       - name: Build OrangeFox
         run: |
           cd "${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
           find device/zte/ums9620_2h10 -type f \( -name "*.mk" -o -name "*.sh" \) -exec sed -i '/OF_AB_DEVICE/d' {} +
+          find bootable/recovery vendor/recovery -type f \( -name "*.mk" -o -name "*.sh" \) \
+            -exec sed -i 's/rsync -a /rsync -a --force /g' {} +
           export FOX_AB_DEVICE=1
           export BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES=true
           source build/envsetup.sh
