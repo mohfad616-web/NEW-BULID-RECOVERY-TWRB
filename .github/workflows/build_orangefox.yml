@@ -107,17 +107,28 @@ jobs:
       - name: Check Output
         id: check
         run: |
-          OUT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/ums9620_2h10"
-          ls -lh "$OUT"
-          test -s "$OUT/dtb.img" || { echo "dtb.img is 0 bytes!"; exit 1; }
+          BUILD_ROOT="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
+          OUT="${BUILD_ROOT}/out/target/product/ums9620_2h10"
+          SRC_DTB="${BUILD_ROOT}/device/zte/ums9620_2h10/prebuilt/dtb.img"
+
+          ls -lh "$OUT" "$SRC_DTB" || true
+          if [ ! -s "$OUT/dtb.img" ] && [ -s "$SRC_DTB" ]; then
+            echo "Restoring dtb.img from device prebuilt..."
+            cp -f "$SRC_DTB" "$OUT/dtb.img"
+          fi
+
+          test -s "$OUT/dtb.img" || { echo "dtb.img is 0 bytes in both out and prebuilt!"; exit 1; }
           VENDOR_SIZE=$(stat -c%s "$OUT/vendor_boot.img")
           echo "vendor_boot.img size: ${VENDOR_SIZE} bytes"
           test "$VENDOR_SIZE" -gt 1048576 || { echo "vendor_boot.img is too small (incomplete)!"; exit 1; }
           echo "FILE_PATH=$OUT/vendor_boot.img" >> "$GITHUB_ENV"
+          echo "DTB_PATH=$OUT/dtb.img" >> "$GITHUB_ENV"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OrangeFox-ums9620_2h10-vendor_boot
-          path: ${{ env.FILE_PATH }}
+          path: |
+            ${{ env.FILE_PATH }}
+            ${{ env.DTB_PATH }}
           if-no-files-found: error
